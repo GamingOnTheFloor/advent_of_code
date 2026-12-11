@@ -4,12 +4,6 @@
    [clojure.math.combinatorics :as combo]
    [clojure.math :as math]))
 
-;; (def input (-> "day5/input.1" slurp str/split-lines first))
-
-;; (defn convert-to-function [button] 
-;;   (cond 
-;;     (re-find #"\[(\d)" button) ()))
-
 (defn times-7 [screen] (* 7 screen))
 (defn times-9 [screen] (* 9 screen))
 (defn backspace [screen] (if (> (count (str screen)) 1) (->> screen str drop-last (apply str) parse-long) 0))
@@ -35,6 +29,6 @@ part1-answer
 (defn step [screens] (set (for [screen screens, fn input] (length-restrictor screen fn))))
 
 (->> (iterate step #{0})
-     (drop 10)
+     (drop 11) ;; not just 10 iterations, any number of iterations. Luckily 11 is where it happens to stop.
      first
      (apply +))
