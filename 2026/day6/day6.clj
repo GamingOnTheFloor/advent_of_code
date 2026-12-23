@@ -21,30 +21,24 @@
 
 (def origin (first four-corners)) ;; 0,0 Bottom left
 
-(defn grid-to-array-start-line [{:keys [visited current grid]}] {:grid grid, :visited (conj (vec visited) current), :current (first (filter (fn [node] (> 3 (count (set/difference (get grid node) (set (conj (vec visited) current)))))) (set/difference (get grid current) (set (conj (vec visited) current)))))})
-
-(->> (iterate grid-to-array-start-line {:grid grid-made-messy, :visited nil, :current (first origin)})
-     (drop 1676)
-     first
-     :current)
-
 (def grid grid-made-messy)
-(first (filter (fn [node] (> 3 (count (set/difference (get grid "424") (set (conj (vec ["392" "1164" "1611" "1592" "1433" "892" "1022"]) "483")))))) (set/difference (get grid "483") (set (conj (vec ["392" "1164" "1611" "1592" "1433" "892" "1022"]) "483")))))
 
-(map #(get grid-made-messy %) (get grid-made-messy "392"))
 
-(defn temp [n] (->> (iterate grid-to-array-start-line {:grid grid-made-messy, :visited nil, :current (first origin)})
-                    (drop n)
-                    first))
+;; given a grid, find the edges, return with edges removed
+(defn remove-edges [grid] (let [edges (filter (fn [[_ links]] (<= (count links) 3)) grid)
+                                new-grid (apply (partial dissoc grid) (keys edges))]
+                            (into new-grid (map (fn [[node links]] {node (set/difference links (set (keys edges)))}) new-grid))))
 
-(-> 1676
-    temp
-    (dissoc :grid)
-    :visited
-    count)
+(def part1-answer (->> (iterate remove-edges grid)
+     (drop 20)
+     first
+     keys
+     first))
 
-(count (set/difference (set (-> 1676
-                    temp
-                    (dissoc :grid)
-                    :visited)) (set (get grid "59"))))
+part1-answer
 
+(->> (iterate remove-edges grid)
+     (take 21)
+     (map (fn [grid] (filter (fn [[_ links]] (<= (count links) 3)) grid)))
+     (map (fn [grid] (filter (fn [[node _]] (some true? (map (fn [find-node] (= node find-node)) ["1" "2" "3" "2026"]))) grid)))
+     )
