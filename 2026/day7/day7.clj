@@ -65,14 +65,18 @@ part2-answer
 (count input-both)
 (get (starting-locations input-both) "WGGS")
 
-(defn temp [[_ links]] (let [filtered-links (into #{} (filter :relative-to links))
+(defn relative [[_ links]] (let [filtered-links (into #{} (filter :relative-to links))
                                     {:keys [x y]} (first (filter :x links))] 
                                 (reduce combine {} (map (fn [{:keys [relative-to relative-x relative-y]}] {relative-to #{{:x (+ relative-x x) :y (+ relative-y y)}}}) filtered-links))))
 
-(defn coordinate-step [locations] (let [starts (into {} (filter (fn [[_ relations]] (some (fn [{:keys [x y]}] (and (-> x nil? not) (-> y nil? not))) relations)) locations))]
-                                    (reduce combine locations (map temp starts))))
+(defn between [map-of-known-locations [_ links]] (let [filtered-links (into #{} (filter #(and (:between-a %) (or (get map-of-known-locations :between-a) (get map-of-known-locations :between-b))) links))
+                                    {:keys [x y]} (first (filter :x links))]
+                                (reduce combine {} (map-of-known-locations (fn [{:keys [between-a between-b]}] (if (get map-of-known-locations between-a) {between-b #{{:x () :y ()}}} {between-a #{{:x () :y ()}}})) filtered-links))))
 
-(map temp {"whatever" #{{:relative-to "what" :relative-x 1 :relative-y 1} {:relative-to "different-what" :relative-x -1 :relative-y -1} {:not-right "whatever"} {:x 1 :y 1}}})
+(defn coordinate-step [locations] (let [starts (into {} (filter (fn [[_ relations]] (some (fn [{:keys [x y]}] (and (-> x nil? not) (-> y nil? not))) relations)) locations))]
+                                    (reduce combine (reduce combine locations (map relative starts)) (map (partial between starts) starts))))
+
+(map relative {"whatever" #{{:relative-to "what" :relative-x 1 :relative-y 1} {:relative-to "different-what" :relative-x -1 :relative-y -1} {:not-right "whatever"} {:x 1 :y 1}}})
 
 (count (starting-locations (coordinate-step input-both)))
 
