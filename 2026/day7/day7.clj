@@ -26,7 +26,7 @@
      input)))
 
 (defn locate [input-map location] (let [options (get input-map location)]
-                          (map (fn [{location-x :x location-y :y :keys [relative-to relative-x relative-y between-a between-b]}] (cond
+                          (println location) (map (fn [{location-x :x location-y :y :keys [relative-to relative-x relative-y between-a between-b]}] (cond
                             location-x {:x location-x :y location-y}
                             relative-to (let [{:keys [x y]} (locate input-map relative-to)] {:x (+ x relative-x) :y (+ y relative-y)})
                             between-a (let [{x-a :x y-a :y} (locate input-map between-a)
@@ -67,21 +67,86 @@ part2-answer
 
 (defn relative [[_ links]] (let [filtered-links (into #{} (filter :relative-to links))
                                     {:keys [x y]} (first (filter :x links))] 
-                                (reduce combine {} (map (fn [{:keys [relative-to relative-x relative-y]}] {relative-to #{{:x (+ relative-x x) :y (+ relative-y y)}}}) filtered-links))))
+                                (reduce combine {} (map (fn [{:keys [relative-to relative-x relative-y]}] {relative-to #{{:x (- x relative-x) :y (- y relative-y) :temp "relative"}}}) filtered-links))))
 
-(defn between [map-of-known-locations [_ links]] (let [filtered-links (into #{} (filter #(and (:between-a %) (or (get map-of-known-locations :between-a) (get map-of-known-locations :between-b))) links))
-                                    {:keys [x y]} (first (filter :x links))]
-                                (reduce combine {} (map-of-known-locations (fn [{:keys [between-a between-b]}] (if (get map-of-known-locations between-a) {between-b #{{:x () :y ()}}} {between-a #{{:x () :y ()}}})) filtered-links))))
+(defn between [map-of-known-locations [_ links]] (let [filtered-links (into #{} (filter #(and (:between-a %) (or (get map-of-known-locations (:between-a %)) (get map-of-known-locations (:between-b %)))) links))
+                                                       {:keys [x y]} (first (filter :x links))]
+                                                   (reduce combine {} (map (fn [{:keys [between-a between-b]}]
+                                                                             (combine (let [{between-x :x between-y :y} (->> between-a map-of-known-locations (filter :x) first)]
+                                                                                        (if (-> between-x nil? not)
+                                                                                          {between-b #{{:x (+ (* 2 (- x between-x)) between-x)
+                                                                                                        :y (+ (* 2 (- y between-y)) between-y) :temp "between-b"}}}
+                                                                                          {}))
+                                                                              (let [{between-x :x between-y :y} (->> between-b map-of-known-locations (filter :x) first)]
+                                                                                (if (-> between-x nil? not)
+                                                                                  {between-a #{{:x (+ (* 2 (- x between-x)) between-x)
+                                                                                                :y (+ (* 2 (- y between-y)) between-y) :temp "between-a"}}}
+                                                                                  {}))))
+                                                                           filtered-links))))
+
+(defn between-inverse [map-of-known-locations [_ links]] (let [filtered-links (into #{} (filter #(and (:double-from %) (or (get map-of-known-locations (:double-from %)) (get map-of-known-locations (:double-towards %)))) links))
+                                                               {:keys [x y]} (first (filter :x links))]
+                                                           (reduce combine {} (map (fn [{:keys [double-from double-towards]}]
+                                                                                     (combine (let [{from-x :x from-y :y} (->> double-from map-of-known-locations (filter :x) first)]
+                                                                                                (if (-> from-x nil? not)
+                                                                                                  {double-towards #{{:x (/ (+ from-x x) 2)
+                                                                                                                :y (/ (+ from-y y) 2) :temp "between-inverse"}}}
+                                                                                                  {}))
+                                                                                              (let [{towards-x :x towards-y :y} (->> double-towards map-of-known-locations (filter :x) first)]
+                                                                                                (if (-> towards-x nil? not)
+                                                                                                  {double-from #{{:x (+ towards-x (- towards-x x))
+                                                                                                                  :y (+ towards-y (- towards-y y)) :temp "betwen-inverse-not"}}}
+                                                                                                  {}))))
+                                                                                   filtered-links))))
+
+(defn between-path [locations start path]
+  (let [{start-x :x start-y :y} (first (filter (fn [{:keys [x y]}] (and (-> x nil? not) (-> y nil? not))) (get locations start)))
+        location (get locations (last path))
+        previous (if (= 1 (count path)) start (first (take-last 2 path)))
+        potential-paths (filter (fn [{:keys [between-a between-b]}] (and (-> between-a nil? not) (-> between-b nil? not) (or (-> between-a (not= previous)) (-> between-b (not= previous))))) location)
+        ;; {:keys [between-x between-y]} (some (fn [{:keys [between-x between-y]}] (and (-> between-x nil? not) (-> between-y nil? not))) next)
+        ]
+       (reduce combine (map 
+        (fn [next-location] 
+          (let [next (get next-location (first (filter (fn [between] (not= (get next-location between) previous)) [:between-a :between-b])))
+                {:keys [x y]} (first (filter (fn [{:keys [x y]}] (and (-> x nil? not) (-> y nil? not))) (get locations next)))]
+            (println (count path) location previous potential-paths next x y)
+            (if (and (-> x nil? not) (-> y nil? not))
+              ;; return map of all location in locations with their updated {:x x :y y}
+              (let [vec-path (into [start] (vec path))
+                    node-count (count vec-path)
+                    x-ratio (/ (- x start-x) node-count)
+                    y-ratio (/ (- y start-y) node-count)]
+                (reduce combine (map (fn [location] {location #{{:x (+ (* (.indexOf vec-path location) x-ratio) start-x) :y (+ (* (.indexOf vec-path location) y-ratio) start-y)}}}) vec-path)))
+              (if (-> next nil? not)
+                (between-path locations start (conj (vec path) next))
+                {})))) potential-paths))))
 
 (defn coordinate-step [locations] (let [starts (into {} (filter (fn [[_ relations]] (some (fn [{:keys [x y]}] (and (-> x nil? not) (-> y nil? not))) relations)) locations))]
-                                    (reduce combine (reduce combine locations (map relative starts)) (map (partial between starts) starts))))
+                                    (reduce combine locations (concat 
+                                                               (map relative starts)
+                                                               (map (partial between starts) starts)
+                                                               (map (partial between-inverse starts) starts)))))
 
-(map relative {"whatever" #{{:relative-to "what" :relative-x 1 :relative-y 1} {:relative-to "different-what" :relative-x -1 :relative-y -1} {:not-right "whatever"} {:x 1 :y 1}}})
+(map (partial between {"whatever" #{{:x 0 :y 0}} "Z" #{{:x 4 :y 4}}}) {"whatever" #{{:relative-to "what" :relative-x 1 :relative-y 1} {:relative-to "different-what" :relative-x -1 :relative-y -1} {:not-right "whatever"} {:x 0 :y 0} {:between-a "X" :between-b "Z"}}})
 
 (count (starting-locations (coordinate-step input-both)))
 
 (->> (iterate coordinate-step input-both)
-     (drop 5)
+     (drop 17)
      first
      starting-locations
-     count)
+     count
+     #_(into {} (filter (fn [[_ location]] (some (fn [{:keys [x y]}] (or (= (type x) clojure.lang.Ratio) (= (type y) clojure.lang.Ratio))) location)))))
+
+(let [{:keys [x y]} (locate input-map "GJMRMM")] (str x "," y))
+
+(def temp {"a" #{{:x -6 :y -6}}
+           "b" #{{:between-a "a" :between-b "c"}}
+           "c" #{{:between-a "b" :between-b "d"}}
+           "d" #{{:between-a "c" :between-b "e"}}
+           "e" #{{:between-a "d" :between-b "f"}}
+           "f" #{{:between-a "e" :between-b "g"}}
+           "g" #{{:x 6 :y 6}}})
+
+(between-path temp "a" ["b"])
